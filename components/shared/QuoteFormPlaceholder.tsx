@@ -4,11 +4,11 @@ import { useId, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { SITE } from '@/lib/constants/site';
 
-// GoHighLevel / LeadConnector inbound webhook. On submit the form payload is
-// POSTed here as JSON; the field keys in FormState below are the mapping GHL
-// receives. Confirmed by owner (2026-05-29).
-const WEBHOOK_URL =
-  'https://services.leadconnectorhq.com/hooks/QcISONQzEqshCjk0dAxF/webhook-trigger/f4gfXNK5XDbBRsh0cGLy';
+// The form posts to a Cloudflare Pages Function (functions/api/quote.ts), which
+// validates, filters spam, and forwards the payload to the GoHighLevel inbound
+// webhook. The webhook URL is a Cloudflare secret (GHL_WEBHOOK_URL), not code.
+// The field keys in FormState below are the mapping the GHL workflow receives.
+const QUOTE_ENDPOINT = '/api/quote';
 
 const SERVICES = [
   'Commercial Office Cleaning',
@@ -96,6 +96,8 @@ export default function QuoteFormPlaceholder() {
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  // Honeypot: hidden from people, filled by bots. Server drops any non-empty value.
+  const [honeypot, setHoneypot] = useState('');
 
   function update(field: keyof FormState, value: string) {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -116,20 +118,20 @@ export default function QuoteFormPlaceholder() {
     }
     setSubmitting(true);
     setSubmitError(null);
-    // Only route to /thank-you once GHL has actually accepted the lead. A
+    // Only route to /thank-you once the endpoint reports GHL accepted the lead. A
     // network error, CORS block, timeout, or non-2xx response keeps the visitor
     // on the form with a visible error and a phone fallback, so a lead is never
     // silently dropped behind a success page.
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15000);
     try {
-      const res = await fetch(WEBHOOK_URL, {
+      const res = await fetch(QUOTE_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, website: honeypot }),
         signal: controller.signal,
       });
-      if (!res.ok) throw new Error(`Webhook responded ${res.status}`);
+      if (!res.ok) throw new Error(`Quote endpoint responded ${res.status}`);
     } catch (err) {
       console.error('Quote form submission failed:', err);
       setSubmitError(
@@ -148,7 +150,7 @@ export default function QuoteFormPlaceholder() {
       noValidate
       onSubmit={handleSubmit}
       aria-label="Free cleaning quote request form"
-      className="w-full bg-brand-white rounded-[14px] border border-border-subtle shadow-[0_8px_28px_rgba(26,26,26,0.06)] p-6 sm:p-8"
+      className="relative w-full bg-brand-white rounded-[14px] border border-border-subtle shadow-[0_8px_28px_rgba(26,26,26,0.06)] p-6 sm:p-8"
     >
       {/* Header */}
       <div className="mb-6">
@@ -172,6 +174,21 @@ export default function QuoteFormPlaceholder() {
             .
           </span>
         </p>
+      </div>
+
+      {/* Honeypot (spam trap). Off-screen, skipped by keyboard and screen readers. */}
+      <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
+        <label>
+          Website
+          <input
+            type="text"
+            name="website"
+            tabIndex={-1}
+            autoComplete="off"
+            value={honeypot}
+            onChange={(e) => setHoneypot(e.target.value)}
+          />
+        </label>
       </div>
 
       {/* Fields */}

@@ -5356,3 +5356,29 @@ Owner-side (GHL, not code): the 2026-05-29 entry says the webhook was left in ca
 mode with the notification automation still to be wired. Verify the workflow has field
 mapping, Create/Update Contact, and an Internal Notification (email/SMS) to Scott and
 Nicole. tsc and eslint clean. Not committed. Not deployed.
+
+### Quote form - route through Cloudflare Pages Function (/api/quote)
+Status: Implemented pending review
+Date: 2026-11-29
+
+The form no longer posts to the GoHighLevel webhook from the browser. It posts to
+functions/api/quote.ts (Cloudflare Pages Function), which: rejects cross-origin
+posts, caps body and field sizes, silently drops submissions where the hidden
+`website` honeypot is filled, validates required fields and email, forwards only
+the 11 known fields to GHL, and returns 502 if GHL fails. The webhook URL now comes
+from the encrypted Pages secret GHL_WEBHOOK_URL (no longer in code or the bundle).
+Files: functions/api/quote.ts (new), components/shared/QuoteFormPlaceholder.tsx.
+Not changed: payload keys, GHL workflow mapping, package/config/deploy files.
+
+Go-live steps (owner, outside the repo):
+1. Cloudflare Pages > project > Settings > Variables and Secrets: add GHL_WEBHOOK_URL
+   (type Secret) for Production, and Preview if previews should accept leads.
+2. In GHL, create a NEW Inbound Webhook trigger URL (the old one is public in the
+   old bundle and git history), map it in the Quote Intake workflow, use the new URL
+   as the secret, then retire the old trigger.
+3. Merge, wait for the deploy, submit one labelled test lead, confirm the workflow run
+   and notification email.
+Local note: `next dev` does not serve /api/quote (static export), so the form shows
+its error state locally. Test against a Pages preview deploy or `wrangler pages dev`.
+Verified: tsc and eslint clean; function exercised against a mocked webhook for
+success, honeypot, validation, missing secret, upstream failure, and origin checks.
