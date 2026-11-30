@@ -5341,3 +5341,18 @@ Did not deploy.
 **/free-quote audit (post page, 5 links):** site header "Request a Free Quote" button (Header.tsx, global); inline CTA block; article closing paragraph; sidebar quote card; closing banner. The earlier "one more in the closing area" was the global header button, not a duplicate. No link removed.
 
 **Verified:** lint, type-check, build pass. One H1. Article JSON-LD and FAQPage JSON-LD byte-identical before and after. Sitemap 129 URLs, 141 HTML files. No em dashes.
+
+### Quote form - stop showing /thank-you when the webhook send fails
+Status: Implemented pending review
+Date: 2026-11-29
+
+Audit finding: QuoteFormPlaceholder swallowed every fetch error and ignored the
+response status, then always routed to /thank-you, so failed sends looked like
+successes. Now: the response must be 2xx (15s timeout) before redirecting; on any
+failure the visitor stays on the form, sees an error with the phone number, and the
+button re-enables. Payload keys and webhook URL unchanged.
+File changed: components/shared/QuoteFormPlaceholder.tsx (+ this log).
+Owner-side (GHL, not code): the 2026-05-29 entry says the webhook was left in capture
+mode with the notification automation still to be wired. Verify the workflow has field
+mapping, Create/Update Contact, and an Internal Notification (email/SMS) to Scott and
+Nicole. tsc and eslint clean. Not committed. Not deployed.

@@ -95,6 +95,7 @@ export default function QuoteFormPlaceholder() {
   const [form, setForm] = useState<FormState>(EMPTY);
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   function update(field: keyof FormState, value: string) {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -114,17 +115,30 @@ export default function QuoteFormPlaceholder() {
       return;
     }
     setSubmitting(true);
+    setSubmitError(null);
+    // Only route to /thank-you once GHL has actually accepted the lead. A
+    // network error, CORS block, timeout, or non-2xx response keeps the visitor
+    // on the form with a visible error and a phone fallback, so a lead is never
+    // silently dropped behind a success page.
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
     try {
-      if (WEBHOOK_URL) {
-        await fetch(WEBHOOK_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(form),
-        });
-      }
-    } catch {
-      // A network/CORS failure must not trap the visitor: fall through to the
-      // /thank-you redirect regardless so the submit flow always completes.
+      const res = await fetch(WEBHOOK_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(form),
+        signal: controller.signal,
+      });
+      if (!res.ok) throw new Error(`Webhook responded ${res.status}`);
+    } catch (err) {
+      console.error('Quote form submission failed:', err);
+      setSubmitError(
+        'Sorry, your request did not go through. Please try again, or call us and we will take your details by phone.'
+      );
+      setSubmitting(false);
+      return;
+    } finally {
+      clearTimeout(timeout);
     }
     router.push('/thank-you');
   }
@@ -286,6 +300,21 @@ export default function QuoteFormPlaceholder() {
         />
 
       </div>
+
+      {submitError && (
+        <p
+          role="alert"
+          className="mt-6 rounded-[10px] border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          {submitError}{' '}
+          <a
+            href={SITE.phone.href}
+            className="font-semibold tabular-nums underline"
+          >
+            {SITE.phone.display}
+          </a>
+        </p>
+      )}
 
       {/* Submit */}
       <button
